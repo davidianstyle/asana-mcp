@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import Asana from "asana";
 import { z } from "zod";
 import { ServiceContext } from "../../types.js";
@@ -8,10 +8,7 @@ import { parseOptFields } from "../../utils/optFields.js";
 import { limitParam, offsetParam, paginationOpts, pagedResult } from "../../utils/pagination.js";
 import { resolveStatusType } from "./statusType.js";
 
-export function registerProjectsTools(
-  server: McpServer,
-  ctx: ServiceContext
-): void {
+export function registerProjectsTools(server: McpServer, ctx: ServiceContext): void {
   const workspaces = () => new Asana.WorkspacesApi(ctx.apiClient);
   const projects = () => new Asana.ProjectsApi(ctx.apiClient);
   // ProjectStatusesApi (/project_statuses) is deprecated in favor of the
@@ -21,26 +18,31 @@ export function registerProjectsTools(
   // callers aren't affected by the backend swap.
   const statusUpdates = () => new Asana.StatusUpdatesApi(ctx.apiClient);
 
-  server.tool(
+  server.registerTool(
     "asana_list_workspaces",
-    "List all workspaces the authenticated user belongs to",
-    {},
+    {
+      description: "List all workspaces the authenticated user belongs to",
+      inputSchema: z.object({}),
+    },
     withErrorHandling(async () => {
       const res = await workspaces().getWorkspaces({});
       return textResult(res.data);
     })
   );
 
-  server.tool(
+  server.registerTool(
     "asana_search_projects",
-    "Search for projects by name pattern (regex) within one page of the workspace's projects. Paginate with limit/offset to scan further pages — matches are found only within the fetched page, not the whole workspace.",
     {
-      workspace: z.string().describe("Workspace GID"),
-      name_pattern: z.string().describe("Regex pattern to match project names"),
-      archived: z.boolean().optional().default(false).describe("Only return archived projects"),
-      limit: limitParam,
-      offset: offsetParam,
-      opt_fields: z.string().optional().describe("Comma-separated fields to include"),
+      description:
+        "Search for projects by name pattern (regex) within one page of the workspace's projects. Paginate with limit/offset to scan further pages — matches are found only within the fetched page, not the whole workspace.",
+      inputSchema: z.object({
+        workspace: z.string().describe("Workspace GID"),
+        name_pattern: z.string().describe("Regex pattern to match project names"),
+        archived: z.boolean().optional().default(false).describe("Only return archived projects"),
+        limit: limitParam,
+        offset: offsetParam,
+        opt_fields: z.string().optional().describe("Comma-separated fields to include"),
+      }),
     },
     withErrorHandling(async ({ workspace, name_pattern, archived, limit, offset, opt_fields }) => {
       let regex: RegExp;
@@ -69,12 +71,14 @@ export function registerProjectsTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "asana_get_project",
-    "Get detailed information about a project",
     {
-      project_id: z.string().describe("Project GID"),
-      opt_fields: z.string().optional().describe("Comma-separated fields to include"),
+      description: "Get detailed information about a project",
+      inputSchema: z.object({
+        project_id: z.string().describe("Project GID"),
+        opt_fields: z.string().optional().describe("Comma-separated fields to include"),
+      }),
     },
     withErrorHandling(async ({ project_id, opt_fields }) => {
       const res = await projects().getProject(project_id, {
@@ -87,30 +91,32 @@ export function registerProjectsTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "asana_create_project",
-    "Create a new project in a workspace",
     {
-      workspace: z.string().describe("Workspace GID"),
-      name: z.string().describe("Project name"),
-      notes: z.string().optional().describe("Project description"),
-      color: z
-        .string()
-        .optional()
-        .describe(
-          "Project icon color. Asana's project palette uses light- / dark- prefixes — valid values include: light-pink, light-green, light-blue, light-red, light-teal, light-brown, light-orange, light-purple, light-warm-gray, dark-pink, dark-green, dark-blue, dark-red, dark-teal, dark-brown, dark-orange, dark-purple, dark-warm-gray, none. Note: this is a DIFFERENT palette than enum-option colors (those are red/blue/blue-green/etc. without prefixes)."
-        ),
-      team: z.string().optional().describe("Team GID"),
-      privacy_setting: z
-        .enum(["public_to_workspace", "private_to_team", "private"])
-        .optional()
-        .describe(
-          "Project visibility. public_to_workspace = anyone in the workspace can view (best for cross-functional boards). private_to_team = team members only. private = explicit members only. Defaults to private if omitted."
-        ),
-      default_view: z
-        .enum(["list", "board", "calendar", "timeline"])
-        .optional()
-        .describe("Default view mode when opening the project. Defaults to list if omitted."),
+      description: "Create a new project in a workspace",
+      inputSchema: z.object({
+        workspace: z.string().describe("Workspace GID"),
+        name: z.string().describe("Project name"),
+        notes: z.string().optional().describe("Project description"),
+        color: z
+          .string()
+          .optional()
+          .describe(
+            "Project icon color. Asana's project palette uses light- / dark- prefixes — valid values include: light-pink, light-green, light-blue, light-red, light-teal, light-brown, light-orange, light-purple, light-warm-gray, dark-pink, dark-green, dark-blue, dark-red, dark-teal, dark-brown, dark-orange, dark-purple, dark-warm-gray, none. Note: this is a DIFFERENT palette than enum-option colors (those are red/blue/blue-green/etc. without prefixes)."
+          ),
+        team: z.string().optional().describe("Team GID"),
+        privacy_setting: z
+          .enum(["public_to_workspace", "private_to_team", "private"])
+          .optional()
+          .describe(
+            "Project visibility. public_to_workspace = anyone in the workspace can view (best for cross-functional boards). private_to_team = team members only. private = explicit members only. Defaults to private if omitted."
+          ),
+        default_view: z
+          .enum(["list", "board", "calendar", "timeline"])
+          .optional()
+          .describe("Default view mode when opening the project. Defaults to list if omitted."),
+      }),
     },
     withErrorHandling(async ({ workspace, ...projectData }) => {
       const res = await projects().createProjectForWorkspace({ data: projectData }, workspace);
@@ -118,28 +124,32 @@ export function registerProjectsTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "asana_update_project",
-    "Update a project's details",
     {
-      project_id: z.string().describe("Project GID"),
-      name: z.string().optional().describe("New project name"),
-      notes: z.string().optional().describe("New description"),
-      archived: z.boolean().optional().describe("Archive or unarchive"),
-      color: z
-        .string()
-        .optional()
-        .describe(
-          "New project icon color. Valid values: light-pink, light-green, light-blue, light-red, light-teal, light-brown, light-orange, light-purple, light-warm-gray, dark-pink, dark-green, dark-blue, dark-red, dark-teal, dark-brown, dark-orange, dark-purple, dark-warm-gray, none. (Different palette from enum-option colors.)"
-        ),
-      privacy_setting: z
-        .enum(["public_to_workspace", "private_to_team", "private"])
-        .optional()
-        .describe("Project visibility. public_to_workspace makes the project readable by anyone in the workspace."),
-      default_view: z
-        .enum(["list", "board", "calendar", "timeline"])
-        .optional()
-        .describe("Default view mode when opening the project."),
+      description: "Update a project's details",
+      inputSchema: z.object({
+        project_id: z.string().describe("Project GID"),
+        name: z.string().optional().describe("New project name"),
+        notes: z.string().optional().describe("New description"),
+        archived: z.boolean().optional().describe("Archive or unarchive"),
+        color: z
+          .string()
+          .optional()
+          .describe(
+            "New project icon color. Valid values: light-pink, light-green, light-blue, light-red, light-teal, light-brown, light-orange, light-purple, light-warm-gray, dark-pink, dark-green, dark-blue, dark-red, dark-teal, dark-brown, dark-orange, dark-purple, dark-warm-gray, none. (Different palette from enum-option colors.)"
+          ),
+        privacy_setting: z
+          .enum(["public_to_workspace", "private_to_team", "private"])
+          .optional()
+          .describe(
+            "Project visibility. public_to_workspace makes the project readable by anyone in the workspace."
+          ),
+        default_view: z
+          .enum(["list", "board", "calendar", "timeline"])
+          .optional()
+          .describe("Default view mode when opening the project."),
+      }),
     },
     withErrorHandling(async ({ project_id, ...updates }) => {
       const res = await projects().updateProject({ data: updates }, project_id);
@@ -147,11 +157,13 @@ export function registerProjectsTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "asana_get_project_task_counts",
-    "Get task counts for a project",
     {
-      project_id: z.string().describe("Project GID"),
+      description: "Get task counts for a project",
+      inputSchema: z.object({
+        project_id: z.string().describe("Project GID"),
+      }),
     },
     withErrorHandling(async ({ project_id }) => {
       const res = await projects().getProject(project_id, {
@@ -161,11 +173,13 @@ export function registerProjectsTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "asana_get_project_statuses",
-    "List status updates for a project",
     {
-      project_id: z.string().describe("Project GID"),
+      description: "List status updates for a project",
+      inputSchema: z.object({
+        project_id: z.string().describe("Project GID"),
+      }),
     },
     withErrorHandling(async ({ project_id }) => {
       const res = await statusUpdates().getStatusesForObject(project_id, {});
@@ -173,11 +187,13 @@ export function registerProjectsTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "asana_get_project_status",
-    "Get a specific project status update",
     {
-      status_id: z.string().describe("Project status GID"),
+      description: "Get a specific project status update",
+      inputSchema: z.object({
+        status_id: z.string().describe("Project status GID"),
+      }),
     },
     withErrorHandling(async ({ status_id }) => {
       const res = await statusUpdates().getStatus(status_id, {});
@@ -185,24 +201,27 @@ export function registerProjectsTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "asana_create_project_status",
-    "Create a status update for a project. The underlying StatusUpdate resource is keyed on status_type, not color — when status_type is omitted it is derived from color (green→on_track, yellow→at_risk, red→off_track), and color itself is never sent to the API. The response is a status_update record (no color field).",
     {
-      project_id: z.string().describe("Project GID"),
-      text: z.string().describe("Status text"),
-      color: z
-        .enum(["green", "yellow", "red"])
-        .describe(
-          "Status color — used only to derive status_type when that isn't given (green→on_track, yellow→at_risk, red→off_track); not sent to the API."
-        ),
-      title: z.string().optional().describe("Status title"),
-      status_type: z
-        .enum(["on_track", "at_risk", "off_track", "on_hold", "complete", "dropped"])
-        .optional()
-        .describe(
-          "Structured status signal, surfaced in status rollups. Overrides the color-derived value when given."
-        ),
+      description:
+        "Create a status update for a project. The underlying StatusUpdate resource is keyed on status_type, not color — when status_type is omitted it is derived from color (green→on_track, yellow→at_risk, red→off_track), and color itself is never sent to the API. The response is a status_update record (no color field).",
+      inputSchema: z.object({
+        project_id: z.string().describe("Project GID"),
+        text: z.string().describe("Status text"),
+        color: z
+          .enum(["green", "yellow", "red"])
+          .describe(
+            "Status color — used only to derive status_type when that isn't given (green→on_track, yellow→at_risk, red→off_track); not sent to the API."
+          ),
+        title: z.string().optional().describe("Status title"),
+        status_type: z
+          .enum(["on_track", "at_risk", "off_track", "on_hold", "complete", "dropped"])
+          .optional()
+          .describe(
+            "Structured status signal, surfaced in status rollups. Overrides the color-derived value when given."
+          ),
+      }),
     },
     withErrorHandling(async ({ project_id, color, status_type, ...statusData }) => {
       // POST /status_updates requires status_type and its request schema has
@@ -218,11 +237,13 @@ export function registerProjectsTools(
     })
   );
 
-  server.tool(
+  server.registerTool(
     "asana_delete_project_status",
-    "Delete a project status update",
     {
-      status_id: z.string().describe("Project status GID"),
+      description: "Delete a project status update",
+      inputSchema: z.object({
+        status_id: z.string().describe("Project status GID"),
+      }),
     },
     withErrorHandling(async ({ status_id }) => {
       await statusUpdates().deleteStatus(status_id);

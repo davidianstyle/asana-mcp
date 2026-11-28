@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import Asana from "asana";
 import { z } from "zod";
 import { ServiceContext } from "../../types.js";
@@ -15,16 +15,22 @@ interface EventsResponse {
 export function registerEventsTools(server: McpServer, ctx: ServiceContext): void {
   const events = () => new Asana.EventsApi(ctx.apiClient);
 
-  server.tool(
+  server.registerTool(
     "asana_get_events",
-    "Get changes to a resource (task, project, or goal) since a sync token — a change-detection primitive for polling instead of re-fetching whole objects. On the first call (or once a sync token has expired), Asana responds with a fresh sync token and no events instead of an error; this tool surfaces that as a normal response. Store the returned sync token and pass it back in as sync_token on the next call to get only what changed since.",
     {
-      resource_gid: z.string().describe("GID of the task, project, or goal to watch"),
-      sync_token: z
-        .string()
-        .optional()
-        .describe("Sync token from a previous call. Omit on the first call."),
-      opt_fields: z.string().optional().describe("Comma-separated fields to include on each event's resource"),
+      description:
+        "Get changes to a resource (task, project, or goal) since a sync token — a change-detection primitive for polling instead of re-fetching whole objects. On the first call (or once a sync token has expired), Asana responds with a fresh sync token and no events instead of an error; this tool surfaces that as a normal response. Store the returned sync token and pass it back in as sync_token on the next call to get only what changed since.",
+      inputSchema: z.object({
+        resource_gid: z.string().describe("GID of the task, project, or goal to watch"),
+        sync_token: z
+          .string()
+          .optional()
+          .describe("Sync token from a previous call. Omit on the first call."),
+        opt_fields: z
+          .string()
+          .optional()
+          .describe("Comma-separated fields to include on each event's resource"),
+      }),
     },
     withErrorHandling(async ({ resource_gid, sync_token, opt_fields }) => {
       const opts: { sync?: string; opt_fields: string[] } = {
