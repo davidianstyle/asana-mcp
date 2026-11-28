@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import Asana from "asana";
 import fs from "node:fs";
 import { z } from "zod";
@@ -22,14 +22,17 @@ type CreateAttachmentOpts = NonNullable<
 export function registerAttachmentsTools(server: McpServer, ctx: ServiceContext): void {
   const attachments = () => new Asana.AttachmentsApi(ctx.apiClient);
 
-  server.tool(
+  server.registerTool(
     "asana_get_attachments_for_task",
-    "List attachments on a task (compact records: name, download_url, host, resource_subtype, size). Note: download_url is a short-lived signed URL — fetch it promptly, don't cache it.",
     {
-      task_id: z.string().describe("Task GID"),
-      limit: limitParam,
-      offset: offsetParam,
-      opt_fields: z.string().optional().describe("Comma-separated fields to include"),
+      description:
+        "List attachments on a task (compact records: name, download_url, host, resource_subtype, size). Note: download_url is a short-lived signed URL — fetch it promptly, don't cache it.",
+      inputSchema: z.object({
+        task_id: z.string().describe("Task GID"),
+        limit: limitParam,
+        offset: offsetParam,
+        opt_fields: z.string().optional().describe("Comma-separated fields to include"),
+      }),
     },
     withErrorHandling(async ({ task_id, limit, offset, opt_fields }) => {
       const res = await attachments().getAttachmentsForObject(task_id, {
@@ -40,12 +43,15 @@ export function registerAttachmentsTools(server: McpServer, ctx: ServiceContext)
     })
   );
 
-  server.tool(
+  server.registerTool(
     "asana_get_attachment",
-    "Get the full record for a single attachment, including its download_url. Note: download_url is a short-lived signed URL — fetch it promptly, don't cache it.",
     {
-      attachment_id: z.string().describe("Attachment GID"),
-      opt_fields: z.string().optional().describe("Comma-separated fields to include"),
+      description:
+        "Get the full record for a single attachment, including its download_url. Note: download_url is a short-lived signed URL — fetch it promptly, don't cache it.",
+      inputSchema: z.object({
+        attachment_id: z.string().describe("Attachment GID"),
+        opt_fields: z.string().optional().describe("Comma-separated fields to include"),
+      }),
     },
     withErrorHandling(async ({ attachment_id, opt_fields }) => {
       const res = await attachments().getAttachment(attachment_id, {
@@ -58,28 +64,33 @@ export function registerAttachmentsTools(server: McpServer, ctx: ServiceContext)
     })
   );
 
-  server.tool(
+  server.registerTool(
     "asana_upload_attachment",
-    "Attach a file to a task — either a link to an external URL, or a local file uploaded as multipart/form-data (Asana's 100MB attachment size limit applies). Provide exactly one of url or local_path.",
     {
-      task_id: z.string().describe("Task GID to attach to"),
-      url: z
-        .string()
-        .optional()
-        .describe(
-          "External URL to reference — creates a resource_subtype: external attachment (no file content is uploaded). Mutually exclusive with local_path."
-        ),
-      local_path: z
-        .string()
-        .optional()
-        .describe(
-          "Absolute path to a local file whose contents will be uploaded as the attachment. Mutually exclusive with url."
-        ),
-      name: z
-        .string()
-        .optional()
-        .describe("Display name for the attachment. Defaults to the URL, or the local file's basename."),
-      opt_fields: z.string().optional().describe("Comma-separated fields to include"),
+      description:
+        "Attach a file to a task — either a link to an external URL, or a local file uploaded as multipart/form-data (Asana's 100MB attachment size limit applies). Provide exactly one of url or local_path.",
+      inputSchema: z.object({
+        task_id: z.string().describe("Task GID to attach to"),
+        url: z
+          .string()
+          .optional()
+          .describe(
+            "External URL to reference — creates a resource_subtype: external attachment (no file content is uploaded). Mutually exclusive with local_path."
+          ),
+        local_path: z
+          .string()
+          .optional()
+          .describe(
+            "Absolute path to a local file whose contents will be uploaded as the attachment. Mutually exclusive with url."
+          ),
+        name: z
+          .string()
+          .optional()
+          .describe(
+            "Display name for the attachment. Defaults to the URL, or the local file's basename."
+          ),
+        opt_fields: z.string().optional().describe("Comma-separated fields to include"),
+      }),
     },
     withErrorHandling(async ({ task_id, url, local_path, name, opt_fields }) => {
       assertExactlyOneOf({ url, local_path }, ["url", "local_path"]);
